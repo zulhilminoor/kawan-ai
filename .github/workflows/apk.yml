@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir app && cd app
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/speech-recognition @capacitor-community/text-to-speech
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/speech-recognition
           mkdir www
           cp ../index.html ../manifest.webmanifest ../sw.js www/
           cp -r ../assets www/assets
@@ -116,6 +116,24 @@ jobs:
                   src.resize((s,s),Image.LANCZOS).save('mipmap-%s/%s.png'%(n,f))
           PY
           ls mipmap-*
+
+      - name: Buang skrin pembuka Capacitor (logo X biru)
+        run: |
+          cd app/android/app/src/main/res
+          python3 - <<'PY'
+          import glob,re
+          from PIL import Image
+          for f in glob.glob('drawable*/splash*.png'):
+              w,h=Image.open(f).size
+              Image.new('RGB',(w,h),(3,16,32)).save(f)
+          Image.new('RGBA',(8,8),(0,0,0,0)).save('drawable/ic_blank.png')
+          p='values/styles.xml'
+          s=open(p).read()
+          add='<item name="windowSplashScreenBackground">#031020</item><item name="windowSplashScreenAnimatedIcon">@drawable/ic_blank</item><item name="android:windowBackground">@android:color/black</item>'
+          s=re.sub(r'(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)',lambda m:m.group(1)+add,s,1)
+          open(p,'w').write(s)
+          print(s)
+          PY
 
       - name: Bina APK
         run: |
