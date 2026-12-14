@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir app && cd app
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/speech-recognition
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/speech-recognition @capacitor-community/text-to-speech
           mkdir www
           cp ../index.html ../manifest.webmanifest ../sw.js www/
           cp -r ../assets www/assets
