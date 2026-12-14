@@ -98,7 +98,6 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
    <div class="menu" id="menu">
    <button class="rb" id="big" aria-label="Besarkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
    <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
-   <button class="rb txt" id="vc" aria-label="Tukar suara">🎙</button>
    <button class="rb txt" id="lang" aria-label="Language">BM</button>
    <button class="rb" id="clr" aria-label="Kosongkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
    </div>
@@ -155,7 +154,7 @@ msgs.innerHTML='';
 if(hist.length){hist.slice(-12).forEach(m=>add(m.role==='user'?'me':'ai',m.content))}
 applyLang();
 function voiceList(){const vs=speechSynthesis.getVoices();let l=vs.filter(v=>t().tts.test(v.lang));if(!l.length&&lang==='ms')l=vs.filter(v=>/^id/i.test(v.lang));return l}
-function pickVoice(){const l=voiceList();let n='';try{n=localStorage.getItem('kawan-voice-'+lang)||''}catch(e){}return l.find(v=>v.name===n)||l[0]||null}
+function pickVoice(){const vs=speechSynthesis.getVoices();const z=vs.find(v=>/zira/i.test(v.name));if(z)return z;return voiceList()[0]||null}
 function pitchNow(){let p=1;try{p=parseFloat(localStorage.getItem('kawan-pitch-'+lang))||1}catch(e){}return p}
 function speak(text){return new Promise(res=>{
  const est=Math.min(15000,1200+text.length*60);
@@ -204,14 +203,6 @@ $('mic').addEventListener('click',()=>{
  rec.onend=()=>{$('mic').classList.remove('on');rec=null;setState('idle');if(heard)ask(heard)};
  try{rec.start()}catch(e){rec=null}});
 $('lang').addEventListener('click',()=>{if(busy||rec)return;lang=lang==='ms'?'en':'ms';try{localStorage.setItem(LK,lang)}catch(e){}try{speechSynthesis.cancel()}catch(e){}applyLang()});
-$('vc').addEventListener('click',()=>{
- if(busy||!('speechSynthesis' in window))return;
- const l=voiceList();let msg;
- try{
-  if(l.length>1){const cur=pickVoice();const i=Math.max(0,l.findIndex(x=>cur&&x.name===cur.name));const nx=l[(i+1)%l.length];localStorage.setItem('kawan-voice-'+lang,nx.name);msg='Suara '+(((i+1)%l.length)+1)+'/'+l.length+': '+nx.name}
-  else{const ps=[1,0.8,1.25];const cp=pitchNow();const i=Math.max(0,ps.indexOf(cp));const np=ps[(i+1)%ps.length];localStorage.setItem('kawan-pitch-'+lang,String(np));msg=l.length?'Hanya 1 suara dipasang; nada '+np:'Tiada suara dipasang untuk bahasa ini'}
- }catch(e){msg='Gagal tukar suara'}
- note(msg);if(l.length){const was=sound;sound=true;speak(lang==='ms'?'Hai, saya Kawan.':"Hi, I'm Kawan.").then(()=>{sound=was})}});
 $('snd').addEventListener('click',()=>{sound=!sound;$('snd').classList.toggle('off',!sound);if(!sound){try{speechSynthesis.cancel()}catch(e){}}});
 $('big').addEventListener('click',()=>{const on=document.querySelector('.app').classList.toggle('big');$('big').classList.toggle('on',on);msgs.scrollTop=msgs.scrollHeight});
 let wl=null;async function keepAwake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
