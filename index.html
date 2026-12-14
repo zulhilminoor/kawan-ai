@@ -46,7 +46,9 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
 .top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:max(12px,env(safe-area-inset-top)) 14px 0;z-index:5}
 .who b{font-size:17px;display:block}.who span{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.side{display:flex;flex-direction:row;gap:10px}
+.side{position:relative}
+.menu{position:absolute;right:0;top:52px;display:none;flex-direction:column;gap:10px;z-index:8}.menu.open{display:flex}
+.rb.warn{background:#c0392b;border-color:#c0392b;color:#fff}
 .hl{max-height:50vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
 .hl div{padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;max-width:88%;background:#0b1c3a;border:1px solid var(--line)}
 .hl .me{align-self:flex-end;background:#0d3b33}.hl p{color:var(--mut);font-size:13px;margin:0}
@@ -91,9 +93,13 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
  <div class="top">
   <div class="who"><b id="nm">Kawan</b><span><i class="dot" id="dot"></i><span id="st">Rehat</span></span></div>
   <div class="side">
+   <button class="rb" id="mbtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+   <div class="menu" id="menu">
    <button class="rb" id="big" aria-label="Besarkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
    <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
    <button class="rb txt" id="lang" aria-label="Language">BM</button>
+   <button class="rb" id="clr" aria-label="Kosongkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+   </div>
   </div>
  </div>
   <div class="chat"><div class="msgs" id="msgs"></div></div>
@@ -180,6 +186,16 @@ $('big').addEventListener('click',()=>{const on=document.querySelector('.app').c
 let wl=null;async function keepAwake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});keepAwake();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+
+{const menu=$('menu'),mbtn=$('mbtn'),clr=$('clr');let armed=null;
+ const disarm=()=>{clearTimeout(armed);armed=null;clr.classList.remove('warn')};
+ const closeMenu=()=>{menu.classList.remove('open');disarm()};
+ mbtn.addEventListener('click',e=>{e.stopPropagation();menu.classList.toggle('open');disarm()});
+ document.addEventListener('click',e=>{if(!menu.contains(e.target)&&e.target!==mbtn)closeMenu()});
+ clr.addEventListener('click',e=>{e.stopPropagation();
+  if(!armed){clr.classList.add('warn');armed=setTimeout(disarm,3000);return}
+  disarm();try{speechSynthesis.cancel()}catch(x){}
+  hist=[];save();msgs.innerHTML='';closeMenu();setState('idle')});}
 </script>
 </body>
 </html>
