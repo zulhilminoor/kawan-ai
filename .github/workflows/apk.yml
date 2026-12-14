@@ -101,6 +101,20 @@ jobs:
           JAVA
           grep -n "HOME" AndroidManifest.xml
 
+      - name: Ikon app (kereta Axia)
+        run: |
+          cd app/android/app/src/main/res
+          rm -rf mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            n=$(echo $d | cut -d: -f1)
+            s=$(echo $d | cut -d: -f2)
+            mkdir -p mipmap-$n
+            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              convert "$GITHUB_WORKSPACE/assets/icon-512.png" -resize "$s"x"$s" mipmap-$n/$f.png
+            done
+          done
+          ls mipmap-*
+
       - name: Bina APK
         run: |
           cd app/android
