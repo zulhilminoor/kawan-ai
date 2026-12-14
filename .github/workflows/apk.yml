@@ -38,7 +38,7 @@ jobs:
             "appName": "Kawan",
             "webDir": "www",
             "server": {
-              "url": "https://zulhilminoor.github.io/kawan-ai/",
+              "url": "https://kawan-k7x2q.pages.dev/",
               "androidScheme": "https"
             },
             "backgroundColor": "#031020"
