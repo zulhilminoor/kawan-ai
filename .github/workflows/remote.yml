@@ -28,6 +28,7 @@ jobs:
           npm init -y
           npm i @capacitor/core @capacitor/cli @capacitor/android
           mkdir www
+          cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
           cat > www/index.html <<'HTML'
           <!DOCTYPE html>
           <html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -51,9 +52,13 @@ jobs:
           <button id="bac" style="display:none">Buka tetapan Accessibility</button>
           <button id="br">Mula semula perkhidmatan</button>
           <div class="s" id="st"></div>
+          <script src="capacitor.js"></script>
           <script>
           let P=null;
-          function reg(){try{if(window.Capacitor&&Capacitor.registerPlugin){P=Capacitor.registerPlugin('KawanRemote')}}catch(e){}}
+          function reg(){try{
+           if(window.Capacitor&&Capacitor.registerPlugin){P=Capacitor.registerPlugin('KawanRemote')}
+           else if(window.Capacitor&&Capacitor.nativePromise){const n=(m,o)=>Capacitor.nativePromise('KawanRemote',m,o||{});P={info:()=>n('info'),overlaySettings:()=>n('overlaySettings'),accessSettings:()=>n('accessSettings'),restart:()=>n('restart')}}
+          }catch(e){document.getElementById('st').textContent='Ralat plugin: '+e.message}}
           async function load(){
            if(!P)reg();
            if(!P){document.getElementById('st').textContent='Plugin belum sedia...';return}
