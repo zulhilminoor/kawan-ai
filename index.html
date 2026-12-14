@@ -133,7 +133,9 @@ const T={
   needcfg:'Enter the Worker URL and token in Settings first.',fail:'Failed: ',nosr:'This browser has no speech recognition. Use Chrome on Android.',mic:'Microphone: ',hist:'Chat history',none:'No history yet.',cleared:'Chat cleared',
   d:{title:'Settings',url:'Worker URL',tok:'App token',hint:'Stored on this phone only. The Claude API key is never stored here.',clear:'Clear chat',close:'Close',save:'Save'}}
 };
-const KEY='kawan-cfg',HK='kawan-hist',LK='kawan-lang';
+const KEY='kawan-cfg',HK='kawan-hist',LK='kawan-lang',MK='kawan-mem';
+let mem='';try{mem=localStorage.getItem(MK)||''}catch(e){}
+async function updMem(msgs){try{const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify({mode:'memory',memory:mem,messages:msgs})});const d=await r.json();if(r.ok&&typeof d.memory==='string'){mem=d.memory;try{localStorage.setItem(MK,mem)}catch(e){}}}catch(e){}}
 let cfg={url:'https://kawan-proxy.zulhilminoor.workers.dev',token:'p_bGM1zPb4HDpNuvewPQOWwgNoHAy81E'},hist=[],busy=false,talk=null,sound=true,rec=null,lang='ms',state='idle';
 try{hist=JSON.parse(localStorage.getItem(HK)||'[]');lang=localStorage.getItem(LK)==='en'?'en':'ms'}catch(e){}
 const save=()=>{try{localStorage.setItem(HK,JSON.stringify(hist.slice(-40)))}catch(e){}};
@@ -161,10 +163,10 @@ function speak(text){return new Promise(res=>{
 async function ask(q){q=q.trim();if(busy||!q)return;
   busy=true;add('me',q);hist.push({role:'user',content:q});save();setState('thinking');
  try{
-  const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify({messages:hist.slice(-20),lang})});
+  const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify({messages:hist.slice(-20),lang,memory:mem})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
-  hist.push({role:'assistant',content:d.reply});save();add('ai',d.reply);
+  hist.push({role:'assistant',content:d.reply});save();add('ai',d.reply);if(hist.length%8===0)updMem(hist.slice(-16));
   setState('speaking');await speak(d.reply);
  }catch(e){hist.pop();save();note(t().fail+e.message)}
  setState('idle');busy=false}
@@ -196,7 +198,15 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch
  clr.addEventListener('click',e=>{e.stopPropagation();
   if(!armed){clr.classList.add('warn');armed=setTimeout(disarm,3000);return}
   disarm();try{speechSynthesis.cancel()}catch(x){}
+  if(hist.length>=2)updMem(hist.slice(-16));
   hist=[];save();msgs.innerHTML='';closeMenu();setState('idle')});}
+
+{const nm=$('nm');let lp=null;
+ const start=()=>{lp=setTimeout(()=>{lp=null;if(confirm(lang==='en'?'Make Kawan forget everything it remembers about you?':'Suruh Kawan lupakan semua yang dia ingat tentang awak?')){mem='';try{localStorage.removeItem(MK)}catch(e){}}},700)};
+ const stop=()=>{clearTimeout(lp);lp=null};
+ nm.addEventListener('touchstart',start,{passive:true});nm.addEventListener('touchend',stop);nm.addEventListener('touchmove',stop);
+ nm.addEventListener('mousedown',start);nm.addEventListener('mouseup',stop);nm.addEventListener('mouseleave',stop);
+ nm.addEventListener('contextmenu',e=>e.preventDefault());nm.style.cssText+=';user-select:none;-webkit-user-select:none;-webkit-touch-callout:none'}
 </script>
 </body>
 </html>
