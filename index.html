@@ -172,8 +172,21 @@ async function ask(q){q=q.trim();if(busy||!q)return;
  setState('idle');busy=false}
 $('f').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value;$('q').value='';ask(v)});
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SRN=(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())?Capacitor.registerPlugin('SpeechRecognition'):null;
+async function nativeListen(){
+ if(rec){try{await SRN.stop()}catch(e){}return}
+ let heard='';rec={};
+ try{
+  const p=await SRN.requestPermissions();
+  if(p&&p.speechRecognition&&p.speechRecognition!=='granted'){note(t().mic+'tiada kebenaran');rec=null;return}
+  $('mic').classList.add('on');setState('listening');
+  const r=await SRN.start({language:t().rec,maxResults:1,partialResults:false,popup:false});
+  heard=(r&&r.matches&&r.matches[0])||'';
+ }catch(e){note(t().mic+(e&&e.message||e))}
+ rec=null;$('mic').classList.remove('on');setState('idle');if(heard)ask(heard)}
 $('mic').addEventListener('click',()=>{
  if(busy)return;
+ if(SRN){nativeListen();return}
  if(!SR){note(t().nosr);return}
  if(rec){rec.stop();return}
  rec=new SR();rec.lang=t().rec;rec.interimResults=false;rec.maxAlternatives=1;
