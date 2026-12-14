@@ -229,6 +229,51 @@ jobs:
                   return r;
               }
 
+              public static JSONObject ytMix(Context ctx) {
+                  try {
+                      String[] f = findApp(ctx, "youtube");
+                      Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/playlist?list=RDMM"));
+                      if (f != null) i.setPackage(f[0]);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      ctx.startActivity(i);
+                      JSONObject r = new JSONObject();
+                      r.put("found", true);
+                      r.put("label", f != null ? f[1] : "pelayar");
+                      return r;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              public static JSONObject ytPlay(Context ctx, String query) {
+                  try {
+                      String[] f = findApp(ctx, "youtube");
+                      if (f == null) return null;
+                      Intent i = new Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH");
+                      i.setPackage(f[0]);
+                      i.putExtra("query", query);
+                      i.putExtra("android.intent.extra.focus", "vnd.android.cursor.item/*");
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      ctx.startActivity(i);
+                      JSONObject r = new JSONObject();
+                      r.put("found", true);
+                      r.put("label", f[1]);
+                      return r;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              public static void mediaKey(Context ctx, String what) {
+                  int code = android.view.KeyEvent.KEYCODE_MEDIA_PLAY;
+                  if ("pause".equals(what)) code = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE;
+                  else if ("next".equals(what)) code = android.view.KeyEvent.KEYCODE_MEDIA_NEXT;
+                  else if ("prev".equals(what)) code = android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                  AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                  am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+                  am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
+              }
+
               public static JSONObject ytSearch(Context ctx, String query) throws Exception {
                   JSONObject r = new JSONObject();
                   Uri u = Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8"));
@@ -381,9 +426,28 @@ jobs:
                                   o.put("ok", true);
                                   out = o;
                               } else if ("yt".equals(a)) {
-                                  JSONObject o = DeviceOps.ytSearch(this, req.optString("q"));
+                                  String q = req.optString("q");
+                                  boolean mx = req.optInt("mix", 0) == 1;
+                                  boolean pl = mx || req.optInt("play", 0) == 1;
+                                  JSONObject o = mx ? DeviceOps.ytMix(this) : (pl ? DeviceOps.ytPlay(this, q) : null);
+                                  if (o == null) o = DeviceOps.ytSearch(this, q);
                                   o.put("ok", true);
                                   out = o;
+                                  if (pl) {
+                                      final Context cx = this;
+                                      new Thread(new Runnable() {
+                                          public void run() {
+                                              try {
+                                                  Thread.sleep(6500);
+                                                  DeviceOps.mediaKey(cx, "play");
+                                              } catch (Exception e) {
+                                              }
+                                          }
+                                      }).start();
+                                  }
+                              } else if ("media".equals(a)) {
+                                  DeviceOps.mediaKey(this, req.optString("k", "play"));
+                                  out.put("ok", true);
                               } else if ("preset".equals(a)) {
                                   int n = req.optInt("n", 1);
                                   JSONObject o = DeviceOps.openApp(this, "radio");
