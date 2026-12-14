@@ -154,8 +154,8 @@ msgs.innerHTML='';
 if(hist.length){hist.slice(-12).forEach(m=>add(m.role==='user'?'me':'ai',m.content))}
 applyLang();
 function voiceList(){const vs=speechSynthesis.getVoices();let l=vs.filter(v=>t().tts.test(v.lang));if(!l.length&&lang==='ms')l=vs.filter(v=>/^id/i.test(v.lang));return l}
-function pickVoice(){const vs=speechSynthesis.getVoices();const z=vs.find(v=>/zira/i.test(v.name));if(z)return z;return voiceList()[0]||null}
-function pitchNow(){let p=1;try{p=parseFloat(localStorage.getItem('kawan-pitch-'+lang))||1}catch(e){}return p}
+function pickVoice(){const vs=speechSynthesis.getVoices();const z=vs.find(v=>/zira/i.test(v.name));if(z)return z;const l=voiceList();return l.find(v=>/^ms[-_]MY/i.test(v.lang))||l[0]||null}
+function pitchNow(){return 1}
 function speak(text){return new Promise(res=>{
  const est=Math.min(15000,1200+text.length*60);
  if(!sound||!('speechSynthesis' in window)){return setTimeout(res,est)}
