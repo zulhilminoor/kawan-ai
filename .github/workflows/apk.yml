@@ -103,16 +103,18 @@ jobs:
 
       - name: Ikon app (kereta Axia)
         run: |
+          pip install pillow
           cd app/android/app/src/main/res
           rm -rf mipmap-anydpi-v26
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            n=$(echo $d | cut -d: -f1)
-            s=$(echo $d | cut -d: -f2)
-            mkdir -p mipmap-$n
-            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
-              convert "$GITHUB_WORKSPACE/assets/icon-512.png" -resize "$s"x"$s" mipmap-$n/$f.png
-            done
-          done
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          src=Image.open(os.environ['GITHUB_WORKSPACE']+'/assets/icon-512.png').convert('RGBA')
+          for n,s in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+              os.makedirs('mipmap-'+n,exist_ok=True)
+              for f in ['ic_launcher','ic_launcher_round','ic_launcher_foreground']:
+                  src.resize((s,s),Image.LANCZOS).save('mipmap-%s/%s.png'%(n,f))
+          PY
           ls mipmap-*
 
       - name: Bina APK
