@@ -108,6 +108,7 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
    <button class="rb" id="big" aria-label="Besarkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
    <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
    <button class="rb txt" id="lang" aria-label="Language">BM</button>
+   <button class="rb" id="lib" aria-label="Library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 8h6"/></svg></button>
    <button class="rb" id="clr" aria-label="Kosongkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
    </div>
   </div>
@@ -118,10 +119,34 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
   <input id="q" placeholder="Tanya Kawan apa-apa…" autocomplete="off">
   <button class="ib send" aria-label="Hantar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
  </form>
+ <div class="lib" id="libp" hidden>
+  <div class="lh"><b>Library</b><button class="rb" id="libx" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="lbody">
+   <p class="lm">Teach Kawan anything. Saved privately on your Cloudflare. Kawan looks it up when you ask. In chat you can also type <i>ingat: ...</i></p>
+   <textarea id="lt" rows="4" placeholder="Paste or type something for Kawan to learn…"></textarea>
+   <div class="lr"><input id="ltt" placeholder="Title (optional)"><button class="lb" id="lsave">Save text</button></div>
+   <div class="lr"><input id="lu" placeholder="https:// link to read" inputmode="url"><button class="lb" id="lurl">Add link</button></div>
+   <div class="lr"><label class="lb file">Upload file (txt, md, csv, pdf, docx)<input id="lf" type="file" accept=".txt,.md,.csv,.json,.pdf,.docx,text/*" multiple hidden></label></div>
+   <div class="lm" id="ls"></div>
+   <div class="li" id="ll"></div>
+  </div>
+ </div>
 </div>
 
 <style>
 dialog{border:1px solid var(--line);border-radius:18px;background:#071a36;color:var(--txt);padding:18px;width:min(380px,92vw)}
+.lib{position:absolute;inset:0;z-index:20;background:#031020;display:flex;flex-direction:column}.lib[hidden]{display:none}
+.lh{display:flex;justify-content:space-between;align-items:center;padding:max(12px,env(safe-area-inset-top)) 14px 8px;font-size:18px}
+.lbody{flex:1;overflow-y:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:10px}
+.lm{color:var(--mut);font-size:12.5px;margin:0}
+.lib textarea,.lib input:not([type=file]){width:100%;background:#0b1c3a;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit}
+.lr{display:flex;gap:8px;align-items:center}.lr input{flex:1;min-width:0}
+.lb{border-radius:12px;border:1px solid var(--acc);background:var(--acc);color:#03201a;padding:10px 14px;font:600 14px system-ui;cursor:pointer;white-space:nowrap;text-align:center}
+.lb.file{flex:1;background:transparent;color:var(--acc)}.lb:disabled{opacity:.5}
+.li{display:flex;flex-direction:column;gap:8px}
+.it{display:flex;gap:10px;align-items:center;background:#0b1c3a;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.it .tx{flex:1;min-width:0}.it b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it span{font-size:12px;color:var(--mut)}
+.it button{border:1px solid var(--line);background:transparent;color:var(--txt);border-radius:10px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}.it button.arm{background:#c0392b;border-color:#c0392b;color:#fff}
 dialog::backdrop{background:#000a}
 dialog h3{margin:0 0 10px}dialog label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
 dialog input{width:100%;margin-top:4px;background:#0b1c3a;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
@@ -142,11 +167,12 @@ const T={
   needcfg:'Enter the Worker URL and token in Settings first.',fail:'Failed: ',nosr:'This browser has no speech recognition. Use Chrome on Android.',mic:'Microphone: ',hist:'Chat history',none:'No history yet.',cleared:'Chat cleared',
   d:{title:'Settings',url:'Worker URL',tok:'App token',hint:'Stored on this phone only. The Claude API key is never stored here.',clear:'Clear chat',close:'Close',save:'Save'}}
 };
+Object.assign(T.ms,{ph:T.en.ph,st:T.en.st,needcfg:T.en.needcfg,fail:T.en.fail,nosr:T.en.nosr,mic:T.en.mic,hist:T.en.hist,none:T.en.none,cleared:T.en.cleared,d:T.en.d});
 const KEY='kawan-cfg',HK='kawan-hist',LK='kawan-lang',MK='kawan-mem';
 let mem='';try{mem=localStorage.getItem(MK)||''}catch(e){}
 async function updMem(msgs){try{const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify({mode:'memory',memory:mem,messages:msgs})});const d=await r.json();if(r.ok&&typeof d.memory==='string'){mem=d.memory;try{localStorage.setItem(MK,mem)}catch(e){}}}catch(e){}}
-let cfg={url:'https://kawan-proxy.zulhilminoor.workers.dev',token:'p_bGM1zPb4HDpNuvewPQOWwgNoHAy81E'},hist=[],busy=false,talk=null,sound=true,rec=null,lang='ms',state='idle';
-try{hist=JSON.parse(localStorage.getItem(HK)||'[]');lang=localStorage.getItem(LK)==='en'?'en':'ms'}catch(e){}
+let cfg={url:'https://kawan-proxy.zulhilminoor.workers.dev',token:'p_bGM1zPb4HDpNuvewPQOWwgNoHAy81E'},hist=[],busy=false,talk=null,sound=true,rec=null,lang='en',state='idle';
+try{hist=JSON.parse(localStorage.getItem(HK)||'[]');lang=localStorage.getItem(LK)==='ms'?'ms':'en'}catch(e){}
 const save=()=>{try{localStorage.setItem(HK,JSON.stringify(hist.slice(-40)))}catch(e){}};
 const t=()=>T[lang];
 const COL={idle:'#34d399',listening:'#fbbf24',thinking:'#a78bfa',speaking:'#2fe39a'};
@@ -187,7 +213,7 @@ function speakWeb(text){return new Promise(res=>{
  let done=false;const end=()=>{if(!done){done=true;res()}};setTimeout(end,est+25000);
  const tryAt=i=>{
   if(done)return;
-  if(i>=chain.length){note('Suara tak keluar. Semak enjin teks-ke-pertuturan fon.');return end()}
+  if(i>=chain.length){note('No sound. Check the phone text-to-speech engine.');return end()}
   const v=chain[i];let started=false,moved=false;
   const next=()=>{if(moved||done)return;moved=true;try{speechSynthesis.cancel()}catch(e){}tryAt(i+1)};
   try{
@@ -202,6 +228,8 @@ function speakWeb(text){return new Promise(res=>{
  };
  tryAt(0)})}
 async function ask(q){q=q.trim();if(busy||!q)return;
+ const tm=q.match(/^(ingat|ajar|belajar|simpan|remember|learn)\s*[:,\-]\s*([\s\S]{15,})/i);
+ if(tm){busy=true;add('me',q);setState('thinking');try{await kbCall({mode:'kb_add',title:tm[2].trim().slice(0,40),text:tm[2],type:'chat'});add('ai','Okay, saved to my library.')}catch(e){note('Failed: '+e.message)}setState('idle');busy=false;return}
   busy=true;add('me',q);hist.push({role:'user',content:q});save();setState('thinking');
  try{
   const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify({messages:hist.slice(-20),lang,memory:mem})});
@@ -211,6 +239,34 @@ async function ask(q){q=q.trim();if(busy||!q)return;
   setState('speaking');await speak(d.reply);
  }catch(e){hist.pop();save();note(t().fail+e.message)}
  setState('idle');busy=false}
+
+// ===== Library (ilmu yang diajar kepada Kawan) =====
+async function kbCall(p){const r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-token':cfg.token},body:JSON.stringify(p)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error((d.error||('HTTP '+r.status))+(d.detail?': '+d.detail:''));return d}
+const lsEl=$('ls'),llEl=$('ll');let kbBusy=false,kbArm=null;
+function kbStatus(m){lsEl.textContent=m||''}
+function kbRender(items){llEl.innerHTML='';if(!items.length){kbStatus('Nothing here yet. Teach Kawan something.');return}
+ items.forEach(it=>{const d=document.createElement('div');d.className='it';const tx=document.createElement('div');tx.className='tx';const b=document.createElement('b');b.textContent=it.title||'(no title)';const sp=document.createElement('span');sp.textContent=it.type+' · '+it.n+' parts · '+new Date(it.created).toLocaleDateString()+(it.cut?' · long text trimmed':'');tx.append(b,sp);
+  const x=document.createElement('button');x.textContent='Delete';x.onclick=async()=>{if(kbArm!==it.id){kbArm=it.id;llEl.querySelectorAll('button.arm').forEach(e=>{e.classList.remove('arm');e.textContent='Delete'});x.classList.add('arm');x.textContent='Sure?';return}
+   try{kbStatus('Deleting…');const r=await kbCall({mode:'kb_del',id:it.id});kbArm=null;kbRender(r.items);kbStatus(r.items.length?'':'Nothing here yet. Teach Kawan something.')}catch(e){kbStatus('Failed: '+e.message)}};
+  d.append(tx,x);llEl.appendChild(d)});kbStatus('')}
+async function kbLoad(){try{kbStatus('Loading…');const r=await kbCall({mode:'kb_list'});kbRender(r.items)}catch(e){kbStatus('Failed: '+e.message)}}
+function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('Could not load reader library'));document.head.appendChild(s)})}
+async function fileText(f){const n=f.name.toLowerCase();
+ if(/\.pdf$/.test(n)){if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();out+=c.items.map(x=>x.str).join(' ')+'\n\n';kbStatus('Reading PDF '+i+'/'+pdf.numPages+'…')}return out}
+ if(/\.docx$/.test(n)){if(!window.mammoth)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');return (await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+ return await f.text()}
+function splitParts(t,max){const out=[];t=t.trim();while(t.length>max){let i=t.lastIndexOf('\n',max);if(i<max*0.6)i=t.lastIndexOf(' ',max);if(i<1)i=max;out.push(t.slice(0,i));t=t.slice(i)}if(t.trim())out.push(t);return out}
+async function kbSaveText(title,text,type){const parts=splitParts(text,150000);let last=null;
+ for(let i=0;i<parts.length;i++){kbStatus('Saving '+(parts.length>1?(i+1)+'/'+parts.length+'… ':'… ')+'(learning takes a few seconds)');
+  last=await kbCall({mode:'kb_add',title:title+(parts.length>1?' (part '+(i+1)+')':''),text:parts[i],type})}
+ kbRender(last.items);kbStatus('Saved. Kawan can use it now.')}
+async function kbGuard(fn){if(kbBusy)return;kbBusy=true;document.querySelectorAll('.lb').forEach(b=>b.disabled=true);try{await fn()}catch(e){kbStatus('Failed: '+e.message)}kbBusy=false;document.querySelectorAll('.lb').forEach(b=>b.disabled=false)}
+$('lib').addEventListener('click',()=>{$('menu').classList.remove('open');$('libp').hidden=false;kbLoad()});
+$('libx').addEventListener('click',()=>{$('libp').hidden=true});
+$('lsave').addEventListener('click',()=>kbGuard(async()=>{const t=$('lt').value.trim();if(t.length<20){kbStatus('Write a bit more (at least 20 characters).');return}await kbSaveText($('ltt').value.trim()||t.slice(0,40),t,'text');$('lt').value='';$('ltt').value=''}));
+$('lurl').addEventListener('click',()=>kbGuard(async()=>{const u=$('lu').value.trim();if(!u)return;kbStatus('Reading the page…');const r=await kbCall({mode:'kb_add',url:u});kbRender(r.items);kbStatus('Saved. Kawan can use it now.');$('lu').value=''}));
+$('lf').addEventListener('change',e=>kbGuard(async()=>{const fs=[...e.target.files];e.target.value='';for(const f of fs){kbStatus('Reading '+f.name+'…');const tx=await fileText(f);if(tx.trim().length<20){kbStatus(f.name+': no readable text found (scanned PDF?)');continue}await kbSaveText(f.name.replace(/\.[^.]+$/,''),tx,f.name.split('.').pop().toLowerCase())}}));
 $('f').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value;$('q').value='';ask(v)});
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let SRN=null,TTSN=null;
@@ -222,7 +278,7 @@ async function nativeListen(){
  let heard='';rec={};
  try{
   const p=await SRN.requestPermissions();
-  if(p&&p.speechRecognition&&p.speechRecognition!=='granted'){note(t().mic+'tiada kebenaran');rec=null;return}
+  if(p&&p.speechRecognition&&p.speechRecognition!=='granted'){note(t().mic+'permission missing');rec=null;return}
   $('mic').classList.add('on');setState('listening');
   const r=await SRN.start({language:t().rec,maxResults:1,partialResults:false,popup:false});
   heard=(r&&r.matches&&r.matches[0])||'';
