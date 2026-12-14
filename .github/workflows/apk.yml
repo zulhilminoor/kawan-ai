@@ -140,12 +140,12 @@ jobs:
           print(s)
           PY
 
-      - name: Plugin Kawan (volum dan buka aplikasi)
+      - name: Plugin Kawan (volum, buka aplikasi, kawalan unit)
         run: |
           cd app/android/app/src/main
           F=$(find java -name MainActivity.java)
           D=$(dirname "$F")
-          cat > "$D/KawanDevicePlugin.java" <<'JAVA'
+          cat > "$D/DeviceOps.java" <<'JAVA1'
           package com.zulhilminoor.kawan;
 
           import android.content.Context;
@@ -153,97 +153,77 @@ jobs:
           import android.content.pm.PackageManager;
           import android.content.pm.ResolveInfo;
           import android.media.AudioManager;
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
           import java.util.List;
           import java.util.Locale;
+          import org.json.JSONObject;
 
-          @CapacitorPlugin(name = "KawanDevice")
-          public class KawanDevicePlugin extends Plugin {
+          public class DeviceOps {
 
-              @PluginMethod
-              public void volume(PluginCall call) {
-                  try {
-                      AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
-                      String act = call.getString("action", "up");
-                      Integer st = call.getInt("steps", 1);
-                      int steps = st == null ? 1 : st;
-                      int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                      if ("up".equals(act)) {
-                          for (int i = 0; i < steps; i++) {
-                              am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
-                          }
-                      } else if ("down".equals(act)) {
-                          for (int i = 0; i < steps; i++) {
-                              am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
-                          }
-                      } else if ("mute".equals(act)) {
-                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
-                      } else if ("unmute".equals(act)) {
-                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
-                      } else if ("set".equals(act)) {
-                          Integer pc = call.getInt("percent", 50);
-                          int p = pc == null ? 50 : pc;
-                          if (p < 0) p = 0;
-                          if (p > 100) p = 100;
-                          am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);
+              public static JSONObject volume(Context ctx, String act, int steps, int percent) throws Exception {
+                  AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                  int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                  if (steps < 1) steps = 1;
+                  if ("up".equals(act)) {
+                      for (int i = 0; i < steps; i++) {
+                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
                       }
-                      int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-                      JSObject r = new JSObject();
-                      r.put("level", cur);
-                      r.put("max", max);
-                      r.put("percent", max > 0 ? Math.round(cur * 100f / max) : 0);
-                      call.resolve(r);
-                  } catch (Exception e) {
-                      call.reject("Volum gagal: " + e.getMessage());
+                  } else if ("down".equals(act)) {
+                      for (int i = 0; i < steps; i++) {
+                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
+                      }
+                  } else if ("mute".equals(act)) {
+                      am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+                  } else if ("unmute".equals(act)) {
+                      am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
+                  } else if ("set".equals(act)) {
+                      int p = Math.max(0, Math.min(100, percent));
+                      am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);
                   }
+                  int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                  JSONObject r = new JSONObject();
+                  r.put("level", cur);
+                  r.put("max", max);
+                  r.put("percent", max > 0 ? Math.round(cur * 100f / max) : 0);
+                  return r;
               }
 
-              @PluginMethod
-              public void openApp(PluginCall call) {
-                  try {
-                      String q = norm(call.getString("name", ""));
-                      JSObject r = new JSObject();
-                      if (q.length() < 2) { r.put("found", false); call.resolve(r); return; }
-                      PackageManager pm = getContext().getPackageManager();
-                      Intent main = new Intent(Intent.ACTION_MAIN);
-                      main.addCategory(Intent.CATEGORY_LAUNCHER);
-                      List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
-                      String[] keys = aliases(q);
-                      String self = getContext().getPackageName();
-                      String bestPkg = null;
-                      String bestLabel = "";
-                      int bestScore = 0;
-                      for (ResolveInfo ri : apps) {
-                          String pkg = ri.activityInfo.packageName;
-                          if (pkg.equals(self)) continue;
-                          String rawLabel = String.valueOf(ri.loadLabel(pm));
-                          String label = norm(rawLabel);
-                          String pk = pkg.toLowerCase(Locale.ROOT);
-                          for (String k : keys) {
-                              int sc = 0;
-                              if (label.equals(k)) sc = 100;
-                              else if (label.startsWith(k)) sc = 80;
-                              else if (label.contains(k)) sc = 60;
-                              else if (k.length() >= 4 && pk.contains(k)) sc = 40;
-                              if (sc > bestScore) { bestScore = sc; bestPkg = pkg; bestLabel = rawLabel; }
-                          }
+              public static JSONObject openApp(Context ctx, String name) throws Exception {
+                  String q = norm(name);
+                  JSONObject r = new JSONObject();
+                  if (q.length() < 2) { r.put("found", false); return r; }
+                  PackageManager pm = ctx.getPackageManager();
+                  Intent main = new Intent(Intent.ACTION_MAIN);
+                  main.addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+                  String[] keys = aliases(q);
+                  String self = ctx.getPackageName();
+                  String bestPkg = null;
+                  String bestLabel = "";
+                  int bestScore = 0;
+                  for (ResolveInfo ri : apps) {
+                      String pkg = ri.activityInfo.packageName;
+                      if (pkg.equals(self)) continue;
+                      String rawLabel = String.valueOf(ri.loadLabel(pm));
+                      String label = norm(rawLabel);
+                      String pk = pkg.toLowerCase(Locale.ROOT);
+                      for (String k : keys) {
+                          int sc = 0;
+                          if (label.equals(k)) sc = 100;
+                          else if (label.startsWith(k)) sc = 80;
+                          else if (label.contains(k)) sc = 60;
+                          else if (k.length() >= 4 && pk.contains(k)) sc = 40;
+                          if (sc > bestScore) { bestScore = sc; bestPkg = pkg; bestLabel = rawLabel; }
                       }
-                      if (bestPkg == null) { r.put("found", false); call.resolve(r); return; }
-                      Intent li = pm.getLaunchIntentForPackage(bestPkg);
-                      if (li == null) { r.put("found", false); call.resolve(r); return; }
-                      li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      getContext().startActivity(li);
-                      r.put("found", true);
-                      r.put("label", bestLabel);
-                      r.put("pkg", bestPkg);
-                      call.resolve(r);
-                  } catch (Exception e) {
-                      call.reject("Buka aplikasi gagal: " + e.getMessage());
                   }
+                  if (bestPkg == null) { r.put("found", false); return r; }
+                  Intent li = pm.getLaunchIntentForPackage(bestPkg);
+                  if (li == null) { r.put("found", false); return r; }
+                  li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  ctx.startActivity(li);
+                  r.put("found", true);
+                  r.put("label", bestLabel);
+                  r.put("pkg", bestPkg);
+                  return r;
               }
 
               private static String norm(String s) {
@@ -259,7 +239,143 @@ jobs:
                   return new String[]{q};
               }
           }
-          JAVA
+          JAVA1
+          cat > "$D/KawanDevicePlugin.java" <<'JAVA2'
+          package com.zulhilminoor.kawan;
+
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.io.OutputStream;
+          import java.net.Inet4Address;
+          import java.net.InetAddress;
+          import java.net.InetSocketAddress;
+          import java.net.NetworkInterface;
+          import java.net.Socket;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.List;
+          import java.util.concurrent.Callable;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.Future;
+          import java.util.concurrent.TimeUnit;
+
+          @CapacitorPlugin(name = "KawanDevice")
+          public class KawanDevicePlugin extends Plugin {
+
+              @PluginMethod
+              public void volume(PluginCall call) {
+                  try {
+                      String act = call.getString("action", "up");
+                      Integer st = call.getInt("steps", 1);
+                      Integer pc = call.getInt("percent", 50);
+                      call.resolve(new JSObject(DeviceOps.volume(getContext(), act, st == null ? 1 : st, pc == null ? 50 : pc).toString()));
+                  } catch (Exception e) {
+                      call.reject("Volum gagal: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void openApp(PluginCall call) {
+                  try {
+                      call.resolve(new JSObject(DeviceOps.openApp(getContext(), call.getString("name", "")).toString()));
+                  } catch (Exception e) {
+                      call.reject("Buka aplikasi gagal: " + e.getMessage());
+                  }
+              }
+
+              private static String talk(String host, int port, String line, int connectMs, int readMs) throws Exception {
+                  Socket s = new Socket();
+                  try {
+                      s.connect(new InetSocketAddress(host, port), connectMs);
+                      s.setSoTimeout(readMs);
+                      OutputStream os = s.getOutputStream();
+                      os.write((line + "\n").getBytes("UTF-8"));
+                      os.flush();
+                      BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+                      String resp = r.readLine();
+                      if (resp == null) throw new Exception("tiada balasan");
+                      return resp;
+                  } finally {
+                      try { s.close(); } catch (Exception ignore) { }
+                  }
+              }
+
+              @PluginMethod
+              public void remoteSend(PluginCall call) {
+                  try {
+                      String host = call.getString("host", "");
+                      Integer pt = call.getInt("port", 8765);
+                      String line = call.getString("line", "{}");
+                      String resp = talk(host, pt == null ? 8765 : pt, line, 2000, 6000);
+                      JSObject r = new JSObject();
+                      r.put("resp", resp);
+                      call.resolve(r);
+                  } catch (Exception e) {
+                      call.reject("Hubungan gagal: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void remoteScan(PluginCall call) {
+                  try {
+                      final String pin = call.getString("pin", "");
+                      Integer pt = call.getInt("port", 8765);
+                      final int port = pt == null ? 8765 : pt;
+                      String mine = null;
+                      for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                          if (!ni.isUp() || ni.isLoopback()) continue;
+                          for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                              if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                                  String h = a.getHostAddress();
+                                  if (mine == null || ni.getName().startsWith("wlan")) mine = h;
+                              }
+                          }
+                      }
+                      JSObject r = new JSObject();
+                      if (mine == null) { r.put("host", ""); call.resolve(r); return; }
+                      final String prefix = mine.substring(0, mine.lastIndexOf('.') + 1);
+                      final String line = "{\"pin\":\"" + pin + "\",\"a\":\"ping\"}";
+                      ExecutorService ex = Executors.newFixedThreadPool(48);
+                      List<Callable<String>> tasks = new ArrayList<Callable<String>>();
+                      for (int i = 1; i < 255; i++) {
+                          final String host = prefix + i;
+                          if (host.equals(mine)) continue;
+                          tasks.add(new Callable<String>() {
+                              public String call() {
+                                  try {
+                                      String resp = talk(host, port, line, 500, 1500);
+                                      return resp.contains("\"ok\":true") ? host : null;
+                                  } catch (Exception e) {
+                                      return null;
+                                  }
+                              }
+                          });
+                      }
+                      String found = "";
+                      List<Future<String>> fs = ex.invokeAll(tasks, 20, TimeUnit.SECONDS);
+                      for (Future<String> f : fs) {
+                          try {
+                              if (!f.isCancelled()) {
+                                  String h = f.get();
+                                  if (h != null) { found = h; break; }
+                              }
+                          } catch (Exception ignore) { }
+                      }
+                      ex.shutdownNow();
+                      r.put("host", found);
+                      call.resolve(r);
+                  } catch (Exception e) {
+                      call.reject("Imbasan gagal: " + e.getMessage());
+                  }
+              }
+          }
+          JAVA2
           ls "$D"
 
       - name: Bina APK

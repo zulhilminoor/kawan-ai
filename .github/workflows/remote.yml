@@ -1,0 +1,454 @@
+name: Bina APK Kawan Remote
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/remote.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Sediakan projek Capacitor
+        run: |
+          mkdir app && cd app
+          npm init -y
+          npm i @capacitor/core @capacitor/cli @capacitor/android
+          mkdir www
+          cat > www/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Kawan Remote</title>
+          <style>
+          body{margin:0;background:#031020;color:#d8f5ff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;text-align:center}
+          h1{color:#39ff88;margin:0 0 8px;font-size:28px}
+          .k{font-size:56px;letter-spacing:10px;color:#39ff88;margin:14px 0}
+          .s{opacity:.8;margin:6px 0;font-size:18px}
+          button{background:#0b3a2a;color:#39ff88;border:1px solid #39ff88;border-radius:10px;padding:12px 18px;font-size:16px;margin:8px}
+          .w{color:#ffb74d}
+          </style></head><body>
+          <h1>Kawan Remote</h1>
+          <div class="s">Masukkan PIN ini di Kawan (fon):</div>
+          <div class="k" id="pin">------</div>
+          <div class="s">Sebut atau taip: <b>sambung kereta <span id="pin2">------</span></b></div>
+          <div class="s">IP unit: <span id="ip">-</span> &nbsp;|&nbsp; port <span id="port">8765</span></div>
+          <div class="s w" id="ov" style="display:none">Untuk buka app dari fon, benarkan "Display over other apps".</div>
+          <button id="bov" style="display:none">Benarkan buka app</button>
+          <button id="br">Mula semula perkhidmatan</button>
+          <div class="s" id="st"></div>
+          <script>
+          let P=null;
+          function reg(){try{if(window.Capacitor&&Capacitor.registerPlugin){P=Capacitor.registerPlugin('KawanRemote')}}catch(e){}}
+          async function load(){
+           if(!P)reg();
+           if(!P){document.getElementById('st').textContent='Plugin belum sedia...';return}
+           try{const r=await P.info();
+            document.getElementById('pin').textContent=r.pin;document.getElementById('pin2').textContent=r.pin;
+            document.getElementById('ip').textContent=r.ip||'tiada WiFi';document.getElementById('port').textContent=r.port;
+            document.getElementById('ov').style.display=r.overlay?'none':'block';document.getElementById('bov').style.display=r.overlay?'none':'inline-block';
+            document.getElementById('st').textContent=(r.model||'')+' - sedia menerima arahan';
+           }catch(e){document.getElementById('st').textContent='Ralat: '+e.message}}
+          document.getElementById('bov').onclick=()=>{if(P)P.overlaySettings()};
+          document.getElementById('br').onclick=async()=>{if(P){await P.restart();load()}};
+          setTimeout(load,600);setInterval(load,5000);
+          </script></body></html>
+          HTML
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "com.zulhilminoor.kawanremote",
+            "appName": "Kawan Remote",
+            "webDir": "www",
+            "server": { "androidScheme": "https" },
+            "backgroundColor": "#031020"
+          }
+          JSON
+          npx cap add android
+          npx cap sync android
+
+      - name: Kod asli Kawan Remote (pelayan, plugin, manifest)
+        run: |
+          cd app/android/app/src/main
+          python3 - <<'PY'
+          p='AndroidManifest.xml'
+          s=open(p).read()
+          perms=['FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','RECEIVE_BOOT_COMPLETED','SYSTEM_ALERT_WINDOW','POST_NOTIFICATIONS','MODIFY_AUDIO_SETTINGS','INTERNET']
+          add=''.join('    <uses-permission android:name="android.permission.%s" />\n'%x for x in perms if 'permission.'+x+'"' not in s)
+          s=s.replace('</manifest>',add+'</manifest>',1)
+          if '<queries>' not in s:
+              s=s.replace('<application','<queries><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>\n    <application',1)
+          comp='''
+              <service android:name=".RemoteService" android:exported="false" android:foregroundServiceType="specialUse">
+                  <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menerima arahan kawalan dari fon dalam rangkaian tempatan" />
+              </service>
+              <receiver android:name=".BootReceiver" android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                  </intent-filter>
+              </receiver>
+          '''
+          i=s.index('</application>')
+          s=s[:i]+comp+'    '+s[i:]
+          open(p,'w').write(s)
+          PY
+          F=$(find java -name MainActivity.java)
+          D=$(dirname "$F")
+          cat > "$D/MainActivity.java" <<'J1'
+          package com.zulhilminoor.kawanremote;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(KawanRemotePlugin.class);
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  try {
+                      RemoteService.begin(this);
+                  } catch (Exception ignore) { }
+              }
+          }
+          J1
+          cat > "$D/DeviceOps.java" <<'J2'
+          package com.zulhilminoor.kawanremote;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.content.pm.ResolveInfo;
+          import android.media.AudioManager;
+          import java.util.List;
+          import java.util.Locale;
+          import org.json.JSONObject;
+
+          public class DeviceOps {
+
+              public static JSONObject volume(Context ctx, String act, int steps, int percent) throws Exception {
+                  AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                  int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                  if (steps < 1) steps = 1;
+                  if ("up".equals(act)) {
+                      for (int i = 0; i < steps; i++) {
+                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
+                      }
+                  } else if ("down".equals(act)) {
+                      for (int i = 0; i < steps; i++) {
+                          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, i == steps - 1 ? AudioManager.FLAG_SHOW_UI : 0);
+                      }
+                  } else if ("mute".equals(act)) {
+                      am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+                  } else if ("unmute".equals(act)) {
+                      am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
+                  } else if ("set".equals(act)) {
+                      int p = Math.max(0, Math.min(100, percent));
+                      am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);
+                  }
+                  int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                  JSONObject r = new JSONObject();
+                  r.put("level", cur);
+                  r.put("max", max);
+                  r.put("percent", max > 0 ? Math.round(cur * 100f / max) : 0);
+                  return r;
+              }
+
+              public static JSONObject openApp(Context ctx, String name) throws Exception {
+                  String q = norm(name);
+                  JSONObject r = new JSONObject();
+                  if (q.length() < 2) { r.put("found", false); return r; }
+                  PackageManager pm = ctx.getPackageManager();
+                  Intent main = new Intent(Intent.ACTION_MAIN);
+                  main.addCategory(Intent.CATEGORY_LAUNCHER);
+                  List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+                  String[] keys = aliases(q);
+                  String self = ctx.getPackageName();
+                  String bestPkg = null;
+                  String bestLabel = "";
+                  int bestScore = 0;
+                  for (ResolveInfo ri : apps) {
+                      String pkg = ri.activityInfo.packageName;
+                      if (pkg.equals(self)) continue;
+                      String rawLabel = String.valueOf(ri.loadLabel(pm));
+                      String label = norm(rawLabel);
+                      String pk = pkg.toLowerCase(Locale.ROOT);
+                      for (String k : keys) {
+                          int sc = 0;
+                          if (label.equals(k)) sc = 100;
+                          else if (label.startsWith(k)) sc = 80;
+                          else if (label.contains(k)) sc = 60;
+                          else if (k.length() >= 4 && pk.contains(k)) sc = 40;
+                          if (sc > bestScore) { bestScore = sc; bestPkg = pkg; bestLabel = rawLabel; }
+                      }
+                  }
+                  if (bestPkg == null) { r.put("found", false); return r; }
+                  Intent li = pm.getLaunchIntentForPackage(bestPkg);
+                  if (li == null) { r.put("found", false); return r; }
+                  li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  ctx.startActivity(li);
+                  r.put("found", true);
+                  r.put("label", bestLabel);
+                  r.put("pkg", bestPkg);
+                  return r;
+              }
+
+              private static String norm(String s) {
+                  return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+              }
+
+              private static String[] aliases(String q) {
+                  if (q.equals("radio") || q.equals("fm")) return new String[]{"radio", "fm", "tuner"};
+                  if (q.equals("peta") || q.equals("maps") || q.equals("googlemaps")) return new String[]{"maps", "peta"};
+                  if (q.equals("tetapan") || q.equals("settings") || q.equals("setting")) return new String[]{"settings", "tetapan"};
+                  if (q.equals("kamera") || q.equals("camera")) return new String[]{"camera", "kamera"};
+                  if (q.equals("muzik") || q.equals("music")) return new String[]{"music", "muzik", "player"};
+                  return new String[]{q};
+              }
+          }
+          J2
+          cat > "$D/RemoteService.java" <<'J3'
+          package com.zulhilminoor.kawanremote;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.io.OutputStream;
+          import java.net.ServerSocket;
+          import java.net.Socket;
+          import java.security.SecureRandom;
+          import org.json.JSONObject;
+
+          public class RemoteService extends Service {
+              public static final int PORT = 8765;
+              private static volatile boolean started = false;
+              private static volatile int fails = 0;
+              private ServerSocket server;
+
+              public static String pin(Context c) {
+                  SharedPreferences sp = c.getSharedPreferences("kawanremote", Context.MODE_PRIVATE);
+                  String p = sp.getString("pin", null);
+                  if (p == null) {
+                      p = String.format("%06d", new SecureRandom().nextInt(1000000));
+                      sp.edit().putString("pin", p).apply();
+                  }
+                  return p;
+              }
+
+              public static void begin(Context c) {
+                  Intent i = new Intent(c, RemoteService.class);
+                  if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+                  else c.startService(i);
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  try {
+                      String ch = "kawanremote";
+                      if (Build.VERSION.SDK_INT >= 26) {
+                          NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                          nm.createNotificationChannel(new NotificationChannel(ch, "Kawan Remote", NotificationManager.IMPORTANCE_MIN));
+                      }
+                      Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, ch) : new Notification.Builder(this);
+                      b.setContentTitle("Kawan Remote").setContentText("Sedia menerima arahan dari fon").setSmallIcon(android.R.drawable.ic_dialog_info);
+                      Notification n = b.build();
+                      if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                      else startForeground(1, n);
+                  } catch (Exception e) {
+                      // jika gagal jadi foreground, pelayan tetap cuba berjalan
+                  }
+                  if (!started) {
+                      started = true;
+                      new Thread(new Runnable() {
+                          public void run() { serve(); }
+                      }).start();
+                  }
+                  return START_STICKY;
+              }
+
+              private void serve() {
+                  try {
+                      server = new ServerSocket(PORT);
+                      while (true) {
+                          final Socket s = server.accept();
+                          new Thread(new Runnable() {
+                              public void run() { handle(s); }
+                          }).start();
+                      }
+                  } catch (Exception e) {
+                      started = false;
+                  }
+              }
+
+              private void handle(Socket s) {
+                  try {
+                      s.setSoTimeout(5000);
+                      BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+                      String line = r.readLine();
+                      JSONObject out = new JSONObject();
+                      try {
+                          JSONObject req = new JSONObject(line);
+                          if (!pin(this).equals(req.optString("pin"))) {
+                              fails++;
+                              if (fails >= 5) Thread.sleep(2000);
+                              out.put("ok", false);
+                              out.put("err", "pin");
+                          } else {
+                              fails = 0;
+                              String a = req.optString("a");
+                              if ("ping".equals(a)) {
+                                  out.put("ok", true);
+                                  out.put("name", Build.MODEL);
+                              } else if ("volume".equals(a)) {
+                                  JSONObject v = DeviceOps.volume(this, req.optString("act", "up"), req.optInt("steps", 1), req.optInt("percent", 50));
+                                  v.put("ok", true);
+                                  out = v;
+                              } else if ("open".equals(a)) {
+                                  JSONObject o = DeviceOps.openApp(this, req.optString("name"));
+                                  o.put("ok", true);
+                                  out = o;
+                              } else {
+                                  out.put("ok", false);
+                                  out.put("err", "arahan tak dikenali");
+                              }
+                          }
+                      } catch (Exception e) {
+                          out = new JSONObject();
+                          out.put("ok", false);
+                          out.put("err", String.valueOf(e.getMessage()));
+                      }
+                      OutputStream os = s.getOutputStream();
+                      os.write((out.toString() + "\n").getBytes("UTF-8"));
+                      os.flush();
+                  } catch (Exception ignore) {
+                  } finally {
+                      try { s.close(); } catch (Exception ignore) { }
+                  }
+              }
+          }
+          J3
+          cat > "$D/BootReceiver.java" <<'J4'
+          package com.zulhilminoor.kawanremote;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class BootReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  try {
+                      RemoteService.begin(context);
+                  } catch (Exception ignore) { }
+              }
+          }
+          J4
+          cat > "$D/KawanRemotePlugin.java" <<'J5'
+          package com.zulhilminoor.kawanremote;
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.net.Inet4Address;
+          import java.net.InetAddress;
+          import java.net.NetworkInterface;
+          import java.util.Collections;
+
+          @CapacitorPlugin(name = "KawanRemote")
+          public class KawanRemotePlugin extends Plugin {
+
+              @PluginMethod
+              public void info(PluginCall call) {
+                  try {
+                      String ip = "";
+                      for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                          if (!ni.isUp() || ni.isLoopback()) continue;
+                          for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                              if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                                  if (ip.isEmpty() || ni.getName().startsWith("wlan")) ip = a.getHostAddress();
+                              }
+                          }
+                      }
+                      boolean overlay = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext());
+                      JSObject r = new JSObject();
+                      r.put("ip", ip);
+                      r.put("pin", RemoteService.pin(getContext()));
+                      r.put("port", RemoteService.PORT);
+                      r.put("overlay", overlay);
+                      r.put("model", Build.MODEL);
+                      call.resolve(r);
+                  } catch (Exception e) {
+                      call.reject("info gagal: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void overlaySettings(PluginCall call) {
+                  try {
+                      Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName()));
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(i);
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("tak dapat buka tetapan: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
+              public void restart(PluginCall call) {
+                  try {
+                      RemoteService.begin(getContext());
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("gagal: " + e.getMessage());
+                  }
+              }
+          }
+          J5
+          ls "$D"
+          cat AndroidManifest.xml
+
+      - name: Bina APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Terbitkan APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk kawan-remote.apk
+          gh release delete remote --yes --cleanup-tag --repo ${{ github.repository }} || true
+          gh release create remote kawan-remote.apk --repo ${{ github.repository }} --title "Kawan Remote APK" --notes "APK untuk head unit / android box: menerima arahan dari Kawan di fon."
