@@ -65,6 +65,8 @@ jobs:
           s=s[:i]+home+'        '+s[i:]
           if 'RECORD_AUDIO' not in s:
               s=s.replace('</manifest>','    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>')
+          if 'ACCESS_COARSE_LOCATION' not in s:
+              s=s.replace('</manifest>','    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n</manifest>')
           s=s.replace('<application','<queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>\n    <application',1) if '<queries>' not in s else s
           open(p,'w').write(s)
           PY
