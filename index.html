@@ -92,7 +92,6 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
   <div class="who"><b id="nm">Kawan</b><span><i class="dot" id="dot"></i><span id="st">Rehat</span></span></div>
   <div class="side">
    <button class="rb" id="big" aria-label="Besarkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
-   <button class="rb" id="hist" aria-label="Sejarah"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
    <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
    <button class="rb txt" id="lang" aria-label="Language">BM</button>
   </div>
@@ -105,7 +104,6 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
  </form>
 </div>
 
-<dialog id="hdlg"><form method="dialog"><h3 id="h-title">Sejarah chat</h3><div class="hl" id="hl"></div><div class="row"><span style="flex:1"></span><button value="cancel" id="h-close" class="plain">Tutup</button></div></form></dialog>
 <style>
 dialog{border:1px solid var(--line);border-radius:18px;background:#071a36;color:var(--txt);padding:18px;width:min(380px,92vw)}
 dialog::backdrop{background:#000a}
@@ -141,7 +139,7 @@ function add(cls,txt){const d=document.createElement('div');d.className='m '+cls
 function note(txt){const d=document.createElement('div');d.className='sys';d.textContent=txt;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function applyLang(){const L=t();document.documentElement.lang=lang==='en'?'en':'ms';$('q').placeholder=L.ph;$('lang').textContent=L.btn;
- const d=L.d;$('h-title').textContent=L.hist;$('h-close').textContent=d.close;$('hist').setAttribute('aria-label',L.hist);
+ const d=L.d;
  setState(state)}
 msgs.innerHTML='';
 if(hist.length){hist.slice(-12).forEach(m=>add(m.role==='user'?'me':'ai',m.content))}
@@ -179,10 +177,6 @@ $('mic').addEventListener('click',()=>{
 $('lang').addEventListener('click',()=>{if(busy||rec)return;lang=lang==='ms'?'en':'ms';try{localStorage.setItem(LK,lang)}catch(e){}try{speechSynthesis.cancel()}catch(e){}applyLang()});
 $('snd').addEventListener('click',()=>{sound=!sound;$('snd').classList.toggle('off',!sound);if(!sound){try{speechSynthesis.cancel()}catch(e){}}});
 $('big').addEventListener('click',()=>{const on=document.querySelector('.app').classList.toggle('big');$('big').classList.toggle('on',on);msgs.scrollTop=msgs.scrollHeight});
-$('hist').addEventListener('click',()=>{const h=$('hl');h.innerHTML='';
- if(!hist.length){const p=document.createElement('p');p.textContent=t().none;h.appendChild(p)}
- hist.forEach(m=>{const d=document.createElement('div');d.className=m.role==='user'?'me':'ai';d.textContent=m.content;h.appendChild(d)});
- $('hdlg').showModal();h.scrollTop=h.scrollHeight});
 let wl=null;async function keepAwake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});keepAwake();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
