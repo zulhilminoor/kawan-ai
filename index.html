@@ -172,7 +172,9 @@ async function ask(q){q=q.trim();if(busy||!q)return;
  setState('idle');busy=false}
 $('f').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value;$('q').value='';ask(v)});
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let SRN=null;try{if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())SRN=Capacitor.registerPlugin('SpeechRecognition')}catch(e){SRN=null;try{note('Ralat plugin: '+e.message)}catch(_){}}
+let SRN=null;
+function initSRN(){try{if(window.Capacitor&&Capacitor.registerPlugin&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())SRN=Capacitor.registerPlugin('SpeechRecognition')}catch(e){SRN=null;try{note('Ralat plugin: '+e.message)}catch(_){}}}
+if(window.Capacitor&&!Capacitor.registerPlugin){const sc=document.createElement('script');sc.src='assets/capacitor.js';sc.onload=initSRN;sc.onerror=()=>note('Ralat: capacitor.js gagal dimuat');document.head.appendChild(sc)}else initSRN();
 window.addEventListener('error',e=>{try{note('Ralat: '+e.message)}catch(_){}});
 async function nativeListen(){
  if(rec){try{await SRN.stop()}catch(e){}return}
