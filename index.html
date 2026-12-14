@@ -48,6 +48,7 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .side{position:relative}
 .menu{position:absolute;right:0;top:52px;display:none;flex-direction:column;gap:10px;z-index:8}.menu.open{display:flex}
+.rb.off .w{display:none}.rb:not(.off) .x{display:none}
 .rb.warn{background:#c0392b;border-color:#c0392b;color:#fff}
 .hl{max-height:50vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
 .hl div{padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;max-width:88%;background:#0b1c3a;border:1px solid var(--line)}
@@ -96,7 +97,7 @@ body{background:#010913;color:var(--txt);font:15px/1.5 system-ui,-apple-system,S
    <button class="rb" id="mbtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
    <div class="menu" id="menu">
    <button class="rb" id="big" aria-label="Besarkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
-   <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+   <button class="rb" id="snd" aria-label="Suara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
    <button class="rb txt" id="lang" aria-label="Language">BM</button>
    <button class="rb" id="clr" aria-label="Kosongkan chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
    </div>
