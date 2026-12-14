@@ -47,6 +47,8 @@ jobs:
           <div class="s">IP unit: <span id="ip">-</span> &nbsp;|&nbsp; port <span id="port">8765</span></div>
           <div class="s w" id="ov" style="display:none">Untuk buka app dari fon, benarkan "Display over other apps".</div>
           <button id="bov" style="display:none">Benarkan buka app</button>
+          <div class="s w" id="ac" style="display:none">Untuk tukar siaran radio (P1-P6), hidupkan "Kawan Remote" dalam Accessibility.</div>
+          <button id="bac" style="display:none">Buka tetapan Accessibility</button>
           <button id="br">Mula semula perkhidmatan</button>
           <div class="s" id="st"></div>
           <script>
@@ -59,8 +61,10 @@ jobs:
             document.getElementById('pin').textContent=r.pin;document.getElementById('pin2').textContent=r.pin;
             document.getElementById('ip').textContent=r.ip||'tiada WiFi';document.getElementById('port').textContent=r.port;
             document.getElementById('ov').style.display=r.overlay?'none':'block';document.getElementById('bov').style.display=r.overlay?'none':'inline-block';
+            document.getElementById('ac').style.display=r.access?'none':'block';document.getElementById('bac').style.display=r.access?'none':'inline-block';
             document.getElementById('st').textContent=(r.model||'')+' - sedia menerima arahan';
            }catch(e){document.getElementById('st').textContent='Ralat: '+e.message}}
+          document.getElementById('bac').onclick=()=>{if(P)P.accessSettings()};
           document.getElementById('bov').onclick=()=>{if(P)P.overlaySettings()};
           document.getElementById('br').onclick=async()=>{if(P){await P.restart();load()}};
           setTimeout(load,600);setInterval(load,5000);
@@ -93,7 +97,13 @@ jobs:
               <service android:name=".RemoteService" android:exported="false" android:foregroundServiceType="specialUse">
                   <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Menerima arahan kawalan dari fon dalam rangkaian tempatan" />
               </service>
-              <receiver android:name=".BootReceiver" android:exported="true">
+              <service android:name=".KawanAccess" android:exported="true" android:label="Kawan Remote" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+              <intent-filter>
+                  <action android:name="android.accessibilityservice.AccessibilityService" />
+              </intent-filter>
+              <meta-data android:name="android.accessibilityservice" android:resource="@xml/kawan_access" />
+          </service>
+          <receiver android:name=".BootReceiver" android:exported="true">
                   <intent-filter>
                       <action android:name="android.intent.action.BOOT_COMPLETED" />
                       <action android:name="android.intent.action.QUICKBOOT_POWERON" />
@@ -132,6 +142,8 @@ jobs:
           import android.content.Intent;
           import android.content.pm.PackageManager;
           import android.content.pm.ResolveInfo;
+          import android.net.Uri;
+          import java.net.URLEncoder;
           import android.media.AudioManager;
           import java.util.List;
           import java.util.Locale;
@@ -167,10 +179,9 @@ jobs:
                   return r;
               }
 
-              public static JSONObject openApp(Context ctx, String name) throws Exception {
+              public static String[] findApp(Context ctx, String name) {
                   String q = norm(name);
-                  JSONObject r = new JSONObject();
-                  if (q.length() < 2) { r.put("found", false); return r; }
+                  if (q.length() < 2) return null;
                   PackageManager pm = ctx.getPackageManager();
                   Intent main = new Intent(Intent.ACTION_MAIN);
                   main.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -195,14 +206,46 @@ jobs:
                           if (sc > bestScore) { bestScore = sc; bestPkg = pkg; bestLabel = rawLabel; }
                       }
                   }
-                  if (bestPkg == null) { r.put("found", false); return r; }
-                  Intent li = pm.getLaunchIntentForPackage(bestPkg);
+                  if (bestPkg == null) return null;
+                  return new String[]{bestPkg, bestLabel};
+              }
+
+              public static JSONObject openApp(Context ctx, String name) throws Exception {
+                  JSONObject r = new JSONObject();
+                  String[] f = findApp(ctx, name);
+                  if (f == null) { r.put("found", false); return r; }
+                  Intent li = ctx.getPackageManager().getLaunchIntentForPackage(f[0]);
                   if (li == null) { r.put("found", false); return r; }
                   li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                   ctx.startActivity(li);
                   r.put("found", true);
-                  r.put("label", bestLabel);
-                  r.put("pkg", bestPkg);
+                  r.put("label", f[1]);
+                  r.put("pkg", f[0]);
+                  return r;
+              }
+
+              public static JSONObject ytSearch(Context ctx, String query) throws Exception {
+                  JSONObject r = new JSONObject();
+                  Uri u = Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8"));
+                  String[] f = findApp(ctx, "youtube");
+                  if (f != null) {
+                      try {
+                          Intent i = new Intent(Intent.ACTION_VIEW, u);
+                          i.setPackage(f[0]);
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          ctx.startActivity(i);
+                          r.put("found", true);
+                          r.put("label", f[1]);
+                          return r;
+                      } catch (Exception e) {
+                          // app YouTube tak terima pautan; cuba cara lain
+                      }
+                  }
+                  Intent i = new Intent(Intent.ACTION_VIEW, u);
+                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  ctx.startActivity(i);
+                  r.put("found", true);
+                  r.put("label", f != null ? "YouTube" : "pelayar");
                   return r;
               }
 
@@ -332,6 +375,26 @@ jobs:
                                   JSONObject o = DeviceOps.openApp(this, req.optString("name"));
                                   o.put("ok", true);
                                   out = o;
+                              } else if ("yt".equals(a)) {
+                                  JSONObject o = DeviceOps.ytSearch(this, req.optString("q"));
+                                  o.put("ok", true);
+                                  out = o;
+                              } else if ("preset".equals(a)) {
+                                  int n = req.optInt("n", 1);
+                                  JSONObject o = DeviceOps.openApp(this, "radio");
+                                  if (!o.optBoolean("found")) {
+                                      out.put("ok", false);
+                                      out.put("err", "app radio tak dijumpai");
+                                  } else {
+                                      Thread.sleep(1800);
+                                      String res = KawanAccess.press(n);
+                                      o.put("ok", true);
+                                      o.put("res", res);
+                                      out = o;
+                                  }
+                              } else if ("dump".equals(a)) {
+                                  out.put("ok", true);
+                                  out.put("text", KawanAccess.dump());
                               } else {
                                   out.put("ok", false);
                                   out.put("err", "arahan tak dikenali");
@@ -407,6 +470,7 @@ jobs:
                       r.put("port", RemoteService.PORT);
                       r.put("overlay", overlay);
                       r.put("model", Build.MODEL);
+                      r.put("access", KawanAccess.on());
                       call.resolve(r);
                   } catch (Exception e) {
                       call.reject("info gagal: " + e.getMessage());
@@ -426,6 +490,18 @@ jobs:
               }
 
               @PluginMethod
+              public void accessSettings(PluginCall call) {
+                  try {
+                      Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(i);
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("tak dapat buka tetapan: " + e.getMessage());
+                  }
+              }
+
+              @PluginMethod
               public void restart(PluginCall call) {
                   try {
                       RemoteService.begin(getContext());
@@ -436,6 +512,133 @@ jobs:
               }
           }
           J5
+          cat > "$D/KawanAccess.java" <<'J6'
+          package com.zulhilminoor.kawanremote;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.accessibilityservice.GestureDescription;
+          import android.graphics.Path;
+          import android.graphics.Rect;
+          import android.os.Build;
+          import android.util.DisplayMetrics;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.view.accessibility.AccessibilityNodeInfo;
+          import java.util.List;
+          import java.util.Locale;
+
+          public class KawanAccess extends AccessibilityService {
+              public static volatile KawanAccess inst;
+
+              @Override
+              protected void onServiceConnected() {
+                  inst = this;
+              }
+
+              @Override
+              public void onAccessibilityEvent(AccessibilityEvent event) { }
+
+              @Override
+              public void onInterrupt() { }
+
+              @Override
+              public void onDestroy() {
+                  if (inst == this) inst = null;
+                  super.onDestroy();
+              }
+
+              public static boolean on() {
+                  return inst != null;
+              }
+
+              private boolean tap(float x, float y) {
+                  if (Build.VERSION.SDK_INT < 24) return false;
+                  Path p = new Path();
+                  p.moveTo(x, y);
+                  GestureDescription.StrokeDescription sd = new GestureDescription.StrokeDescription(p, 0, 80);
+                  return dispatchGesture(new GestureDescription.Builder().addStroke(sd).build(), null, null);
+              }
+
+              private boolean clickNode(AccessibilityNodeInfo n) {
+                  AccessibilityNodeInfo c = n;
+                  for (int i = 0; i < 6 && c != null; i++) {
+                      if (c.isClickable() && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                      c = c.getParent();
+                  }
+                  Rect r = new Rect();
+                  n.getBoundsInScreen(r);
+                  if (r.width() > 0 && r.height() > 0) return tap(r.centerX(), r.centerY());
+                  return false;
+              }
+
+              private void walk(AccessibilityNodeInfo n, StringBuilder sb, int[] cnt) {
+                  if (n == null || cnt[0] > 120) return;
+                  CharSequence t = n.getText();
+                  CharSequence d = n.getContentDescription();
+                  if ((t != null && t.length() > 0) || (d != null && d.length() > 0)) {
+                      cnt[0]++;
+                      sb.append(t != null ? t : "").append(d != null ? "{" + d + "}" : "").append(" | ");
+                  }
+                  for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), sb, cnt);
+              }
+
+              public static String dump() {
+                  KawanAccess s = inst;
+                  if (s == null) return "akses belum dihidupkan";
+                  AccessibilityNodeInfo root = s.getRootInActiveWindow();
+                  if (root == null) return "tiada skrin aktif";
+                  StringBuilder sb = new StringBuilder();
+                  sb.append(root.getPackageName()).append(" :: ");
+                  s.walk(root, sb, new int[]{0});
+                  return sb.toString();
+              }
+
+              /** Tekan butang preset P1-P6 pada app radio yang sedang di hadapan. Pulangan: ok, noaccess, noroot, wrongapp, notfound. */
+              public static String press(int n) {
+                  KawanAccess s = inst;
+                  if (s == null) return "noaccess";
+                  AccessibilityNodeInfo root = s.getRootInActiveWindow();
+                  if (root == null) return "noroot";
+                  String pkg = String.valueOf(root.getPackageName()).toLowerCase(Locale.ROOT);
+                  List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByText("P" + n);
+                  if (l != null) {
+                      for (AccessibilityNodeInfo node : l) {
+                          CharSequence t = node.getText();
+                          String ts = t == null ? "" : t.toString().trim();
+                          if (ts.matches("(?i)^P\\s?" + n + "(\\D.*)?$")) {
+                              if (s.clickNode(node)) return "ok";
+                          }
+                      }
+                  }
+                  if (!(pkg.contains("radio") || pkg.contains("fm") || pkg.contains("tuner"))) return "wrongapp";
+                  DisplayMetrics dm = s.getResources().getDisplayMetrics();
+                  float[] cols = {0.19f, 0.50f, 0.82f};
+                  float[] rows = {0.66f, 0.79f};
+                  int idx = n - 1;
+                  float x = cols[idx % 3] * dm.widthPixels;
+                  float y = rows[idx / 3] * dm.heightPixels;
+                  return s.tap(x, y) ? "ok" : "notfound";
+              }
+          }
+          J6
+          mkdir -p res/xml
+          cat > res/xml/kawan_access.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+              android:canRetrieveWindowContent="true"
+              android:canPerformGestures="true"
+              android:notificationTimeout="100"
+              android:description="@string/kawan_access_desc" />
+          XML
+          python3 - <<'PY2'
+          p='res/values/strings.xml'
+          s=open(p).read()
+          s=s.replace('</resources>','    <string name="kawan_access_desc">Membolehkan Kawan menekan butang pada skrin ini (contohnya tukar siaran radio) apabila anda beri arahan dari fon.</string>\n</resources>')
+          open(p,'w').write(s)
+          PY2
+          grep -n kawan_access res/values/strings.xml
           ls "$D"
           cat AndroidManifest.xml
 
